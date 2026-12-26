@@ -34,7 +34,23 @@ jobs:
   safe-install-check:
     runs-on: ubuntu-latest
     steps:
+      # Check out the repo that called the gate. In this repo it stays at the
+      # root. In another repo it goes into target-repo, because the scanner
+      # files below come from this repo into scanner/.
       - uses: actions/checkout@v4
+        with:
+          path: ${{ github.repository == 'michaellearns30-ship-it/safe-install-check' && '.' || 'target-repo' }}
+
+      # Only in a caller repo: check out the scanner from this repo.
+      # contents: read (set above) is enough, and no write access is added.
+      - name: Check out scanner repo
+        if: ${{ github.repository != 'michaellearns30-ship-it/safe-install-check' }}
+        uses: actions/checkout@v4
+        with:
+          repository: michaellearns30-ship-it/safe-install-check
+          ref: main
+          path: scanner
+          token: ${{ secrets.SCANNER_TOKEN || github.token }}
 
       - uses: actions/setup-python@v5
         with:
@@ -53,6 +69,8 @@ jobs:
         env:
           INPUT_TARGET: ${{ inputs.target }}
           INPUT_ARTIFACT: ${{ inputs.artifact_name }}
+          SCANNER_DIR: ${{ github.repository == 'michaellearns30-ship-it/safe-install-check' && '.' || 'scanner' }}
+          TARGET_DEFAULT: ${{ github.repository == 'michaellearns30-ship-it/safe-install-check' && '.' || 'target-repo' }}
         run: |
           if [ -n "$INPUT_ARTIFACT" ]; then
             target="$(find downloaded-apk -type f -name '*.apk' | head -n 1)"
@@ -62,9 +80,14 @@ jobs:
             fi
           else
             target="${INPUT_TARGET:-.}"
+            # In a caller repo the default '.' means the caller's own folder.
+            if [ "$SCANNER_DIR" != "." ] && [ "$target" = "." ]; then
+              target="$TARGET_DEFAULT"
+            fi
           fi
+          scan_target="$(realpath "$target")"
           set +e
-          python3 safe_install_check.py "$target" > safe_install_report.txt 2>&1
+          (cd "$SCANNER_DIR" && python3 safe_install_check.py "$scan_target") > safe_install_report.txt 2>&1
           status=$?
           set -e
           cat safe_install_report.txt
