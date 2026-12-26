@@ -117,6 +117,18 @@ ANDROID_NAMESPACE_URLS = (
     "http://schemas.android.com/tools",
 )
 
+# Self-scan mode: when the scan target is this scanner repo, skip the scanner's
+# own files and the Android manifest check. Other repos and APKs are unchanged.
+SELF_SCAN_MARKERS = ("safe_install_check.py", "trackers/exodus-trackers.json")
+SELF_SCAN_SKIP_FILES = {
+    "safe_install_check.py",
+    "safe_apk.py",
+    "update_exodus_trackers.py",
+    "README.md",
+    "trackers/exodus-trackers.json",
+}
+SELF_SCAN_SKIP_DIRS = {"tests"}
+
 
 class SafeInstallCheck:
     def __init__(self, target_path):
@@ -131,6 +143,7 @@ class SafeInstallCheck:
         self.tracker_keywords_seen = set()
         self._manifest = None
         self._manifest_err = None
+        self.self_scan = False
         self._exodus_text = ""
         if load_trackers is not None:
             try:
@@ -509,12 +522,34 @@ class SafeInstallCheck:
                 self.add_fix(3, file, f"Confirm whether {kw} is really needed; remove the dependency if not")
 
     # ---------- Repo mode ----------
+    def is_scanner_repo(self, root):
+        """True when root is this scanner repo (its marker files are present)."""
+        return all((root / rel).is_file() for rel in SELF_SCAN_MARKERS)
+
+    def skip_in_self_scan(self, path, root):
+        """True for the scanner's own files, only in self-scan mode."""
+        if not self.self_scan:
+            return False
+        try:
+            rel = Path(path).resolve().relative_to(root.resolve()).as_posix()
+        except Exception:
+            return False
+        if rel in SELF_SCAN_SKIP_FILES:
+            return True
+        return rel.split("/", 1)[0] in SELF_SCAN_SKIP_DIRS
+
     def check_repo(self):
         root = self.target
+        self.self_scan = self.is_scanner_repo(root)
 
         manifests = list(root.rglob("AndroidManifest.xml"))
         if not manifests:
-            self.add("FAIL", "AndroidManifest.xml", "No AndroidManifest.xml found", str(root))
+            if self.self_scan:
+                self.add("NOT APPLICABLE", "AndroidManifest.xml",
+                         "Not applicable: this is the scanner repo (a Python tool), not an Android app",
+                         str(root))
+            else:
+                self.add("FAIL", "AndroidManifest.xml", "No AndroidManifest.xml found", str(root))
         else:
             for mf in manifests:
                 self.check_manifest_file(mf)
@@ -645,6 +680,8 @@ class SafeInstallCheck:
         text_exts = ('.java', '.kt', '.xml', '.json', '.properties', '.gradle', '.kts',
                      '.yml', '.yaml', '.md', '.txt', '.js', '.html', '.css', '.py')
         for f in root.rglob("*"):
+            if self.skip_in_self_scan(f, root):
+                continue
             if f.is_file() and f.suffix.lower() in text_exts and f.stat().st_size < 2_000_000:
                 try:
                     raw = f.read_bytes()
@@ -743,7 +780,7 @@ class SafeInstallCheck:
         for f in self.findings:
             groups[f[0]].append(f)
 
-        for status in ["FAIL", "WARN", "PASS", "NOT CHECKED"]:
+        for status in ["FAIL", "WARN", "PASS", "NOT CHECKED", "NOT APPLICABLE"]:
             items = groups.get(status, [])
             if not items:
                 continue
