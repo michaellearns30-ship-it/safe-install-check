@@ -803,9 +803,10 @@ def main():
         checker.check_repo()
     else:
         print(f"Error: {target} is neither an APK file nor a directory")
-        sys.exit(1)
+        sys.exit(2)
 
-    sys.exit(checker.report())
+    exit_code = checker.report()
+    sys.exit(exit_code)
 
 
 if __name__ == "__main__":
