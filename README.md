@@ -97,3 +97,28 @@ jobs:
 
 The gate calls `python3 safe_install_check.py` on the downloaded APK and writes the
 report to the job summary. A FAIL fails the job. WARN and NOT CHECKED do not.
+
+## How another repo calls this gate
+
+This workflow is reusable (`on: workflow_call`). In a caller repo it checks out the
+caller's files into `target-repo/` and the scanner from this repo into `scanner/`,
+then runs the scanner on `target-repo/` by default.
+
+```yaml
+name: Safe Install Check
+on: [push, pull_request]
+jobs:
+  gate:
+    uses: michaellearns30-ship-it/safe-install-check/.github/workflows/safe-install-check.yml@main
+    with:
+      target: target-repo
+```
+
+Because this scanner repo is private, the caller repo needs a secret named
+`SCANNER_TOKEN` with read access to `safe-install-check`. Without it the default
+`github.token` only reads the caller repo, so the second checkout fails. Once the
+scanner repo is public, the plain token (`github.token`) is enough and no secret
+is needed.
+
+Pass `artifact_name` instead of `target` to scan an APK artifact built in the
+same workflow.
