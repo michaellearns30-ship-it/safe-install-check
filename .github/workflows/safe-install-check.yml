@@ -1,0 +1,89 @@
+name: Safe Install Check
+
+# Reusable gate. Another app repo calls this workflow from its own build
+# workflow after it builds an APK and uploads it as an artifact. This repo
+# runs the unit tests only (self-test job), never the scanner on its own source.
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        description: "APK file or repo folder to scan"
+        type: string
+        default: "."
+      artifact_name:
+        description: "Optional built APK artifact to download and scan first"
+        type: string
+        required: false
+        default: ""
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "APK file or repo folder to scan"
+        type: string
+        default: "."
+      artifact_name:
+        description: "Optional built APK artifact to download and scan first"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  safe-install-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Only runs when an artifact name is given. No pip installs: stdlib only.
+      - name: Download built APK artifact
+        if: ${{ inputs.artifact_name != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: downloaded-apk
+
+      - name: Run Safe Install Check
+        shell: bash
+        env:
+          INPUT_TARGET: ${{ inputs.target }}
+          INPUT_ARTIFACT: ${{ inputs.artifact_name }}
+        run: |
+          if [ -n "$INPUT_ARTIFACT" ]; then
+            target="$(find downloaded-apk -type f -name '*.apk' | head -n 1)"
+            if [ -z "$target" ]; then
+              echo "No .apk file found in artifact '$INPUT_ARTIFACT'." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+          else
+            target="${INPUT_TARGET:-.}"
+          fi
+          set +e
+          python3 safe_install_check.py "$target" > safe_install_report.txt 2>&1
+          status=$?
+          set -e
+          cat safe_install_report.txt
+          {
+            echo "## Safe Install Check"
+            echo
+            echo "Target: \`$target\`"
+            echo
+            echo '```'
+            cat safe_install_report.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # Exit 1 on any FAIL. WARN and NOT CHECKED exit 0.
+          exit "$status"
+
+  self-test:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
