@@ -14,6 +14,7 @@ from pathlib import Path
 from collections import defaultdict
 
 import safe_apk
+import shared_links
 
 # Exodus Privacy tracker matcher. Tracker data from Exodus Privacy
 # (exodus-privacy.eu.org), gathered by Exodus.
@@ -125,6 +126,7 @@ SELF_SCAN_SKIP_FILES = {
     "safe_apk.py",
     "update_exodus_trackers.py",
     "README.md",
+    "shared_links.py",
     "trackers/exodus-trackers.json",
 }
 SELF_SCAN_SKIP_DIRS = {"tests"}
@@ -581,6 +583,7 @@ class SafeInstallCheck:
             self.check_readme(readme)
 
         self.check_web_files(root)
+        self.check_shared_links(root)
         self.check_signing_config(root)
         self.check_minify(root)
 
@@ -743,6 +746,9 @@ class SafeInstallCheck:
             if 'console.log' in content and ('key' in content.lower() or 'token' in content.lower()):
                 self.add("WARN", "Console logging", "console.log in HTML/JS may leak sensitive info", str(hf))
 
+    def check_shared_links(self, root):
+        shared_links.check_shared_links(self, root)
+
     def check_signing_config(self, root):
         gradles = list(root.rglob("build.gradle")) + list(root.rglob("build.gradle.kts"))
         for g in gradles:
@@ -822,6 +828,10 @@ class SafeInstallCheck:
         print("Note: this is static analysis only. Real behavior, the Play Console Data Safety form, content rating,")
         print("and privacy policy accuracy must still be checked by hand.")
         print("Even if every check passes, Play can still reject the app for manual-review reasons, policy changes, or runtime behavior.")
+        print()
+        print("Manual step - Shared link test: open the shared link. Then turn it off from the owner side")
+        print("(remove the share or the token). Open the same link again. It must stop working.")
+        print("If it still opens, the link is not protected.")
 
         return 1 if any(f[0] == "FAIL" for f in self.findings) else 0
 
