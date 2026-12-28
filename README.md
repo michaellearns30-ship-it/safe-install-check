@@ -36,6 +36,7 @@ Keep these files together in one folder:
 
 - `safe_install_check.py`
 - `safe_apk.py`
+- `shared_links.py`
 - `trackers/` (the matcher and `exodus-trackers.json`)
 - `update_exodus_trackers.py` (optional, to refresh the tracker list)
 
@@ -74,7 +75,7 @@ source. App repos call the gate from their own build workflow; `self-test` is
 skipped on `workflow_call`.
 
 Add `.github/workflows/safe-install-check.yml` from this repo to the app repo, or
-copy the scanner files (`safe_install_check.py`, `safe_apk.py`, `trackers/`) into
+copy the scanner files (`safe_install_check.py`, `safe_apk.py`, `shared_links.py`, `trackers/`) into
 the app repo. Another option is to check out this repo into `tools/safe-install-check`
 and run the scanner from there.
 
