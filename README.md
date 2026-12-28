@@ -19,6 +19,7 @@ you share it or upload it to Google Play. Python 3 standard library only.
 - Native libraries (`.so` files)
 - Privacy policy file
 - Code shrink/obfuscate (`minifyEnabled`)
+- Shared links and share pages: shows if the link has an off switch (token, expiry, or revoke control)
 
 For APKs, the scanner uses `apksigner` and `aapt2`/`aapt` when installed.
 When those tools are missing it uses the built-in parsers in `safe_apk.py`.
@@ -59,6 +60,7 @@ The report ends with a risk score from 0 to 100 and a verdict.
 - It cannot detect runtime malware or hidden behavior.
 - It is not Play Protect and does not replace the Play Console Data Safety form.
 - A clean report does not guarantee Play approval. Reviewers can still reject an app.
+- It cannot open a shared link and turn it off. Do the shared link test by hand: open the shared link, turn it off from the owner side, then open the same link again. It must stop working.
 
 ## Credit
 
